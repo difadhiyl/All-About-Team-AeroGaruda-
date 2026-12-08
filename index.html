@@ -1,0 +1,1435 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AEROGARUDA // GARUDA-OPS COCKPIT - Team 06 (v11)</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;700;800&family=Fira+Code:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-base: #dde3ec;
+      --bg-panel: rgba(248, 250, 252, 0.60);
+      --bg-panel-soft: rgba(241, 245, 249, 0.56);
+      --bg-white-solid: #ffffff;
+      --red-main: #dc2626;
+      --red-dark: #991b1b;
+      --red-bright: #ef4444;
+      --red-tint: rgba(254, 226, 226, 0.62);
+      --red-border: rgba(220, 38, 38, 0.34);
+      --emerald: #059669;
+      --emerald-tint: rgba(209, 250, 229, 0.78);
+      --emerald-border: rgba(5, 150, 105, 0.42);
+      --slate-accent: #1e293b;
+      --border-neutral: rgba(148, 163, 184, 0.42);
+      --text-primary: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #475569;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      background-color: var(--bg-base);
+      background-image:
+        linear-gradient(180deg, rgba(220, 38, 38, 0.11) 0%, rgba(226, 232, 240, 0.35) 50%, rgba(153, 27, 27, 0.08) 100%),
+        radial-gradient(circle at 50% 52%, rgba(220, 38, 38, 0.10) 0%, transparent 65%);
+      color: var(--text-primary);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      overflow: hidden;
+      padding: 7px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      position: relative;
+    }
+
+    .bg-logo-watermark {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .bg-logo-watermark svg {
+      width: min(76vw, 510px);
+      height: min(76vw, 510px);
+      opacity: 0.28;
+      filter: drop-shadow(0 6px 20px rgba(153, 27, 27, 0.24));
+      transform: translateY(15px);
+    }
+
+    .command-bar {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: auto 1fr auto auto auto auto;
+      align-items: center;
+      gap: 7px;
+      height: 52px;
+      flex-shrink: 0;
+      background: rgba(248, 250, 252, 0.72);
+      backdrop-filter: blur(2px);
+      border: 1px solid var(--red-border);
+      border-left: 5px solid var(--red-main);
+      border-radius: 8px;
+      padding: 0 10px;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.08);
+    }
+
+    .brand-block {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding-right: 10px;
+      border-right: 1px solid var(--border-neutral);
+    }
+
+    .garuda-emblem {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+      border: 1.5px solid #fecaca;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 8px rgba(220, 38, 38, 0.32);
+      flex-shrink: 0;
+    }
+
+    .garuda-emblem svg {
+      width: 26px;
+      height: 26px;
+    }
+
+    .brand-text h1 {
+      font-family: 'Exo 2', sans-serif;
+      font-size: 1rem;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: var(--red-main);
+      line-height: 1.05;
+    }
+
+    .brand-text span {
+      font-family: 'Fira Code', monospace;
+      font-size: 0.61rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.3px;
+    }
+
+    .telemetry-strip {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 6px;
+      overflow: hidden;
+    }
+
+    .mini-stat {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .mini-stat label {
+      font-family: 'Fira Code', monospace;
+      font-size: 0.56rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .mini-stat .val {
+      font-family: 'Exo 2', sans-serif;
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 155px;
+    }
+
+    .mini-stat.wifi-stat .val {
+      color: var(--red-main);
+    }
+
+    .mini-stat.wifi-stat.connected .val {
+      color: #065f46;
+    }
+
+    .mini-stat.sd-stat.ok .val {
+      color: #065f46;
+    }
+
+    .status-chip {
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 6px;
+      font-family: 'Exo 2', sans-serif;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid rgba(220, 38, 38, 0.38);
+      background: var(--red-tint);
+      color: var(--red-dark);
+      white-space: nowrap;
+    }
+
+    .status-chip .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--red-main);
+      box-shadow: 0 0 6px rgba(220, 38, 38, 0.5);
+    }
+
+    .status-chip.online {
+      border-color: var(--emerald-border);
+      background: var(--emerald-tint);
+      color: #065f46;
+    }
+
+    .status-chip.online .dot {
+      background: var(--emerald);
+      box-shadow: 0 0 6px rgba(5, 150, 105, 0.5);
+    }
+
+    .top-btn {
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 6px;
+      font-family: 'Exo 2', sans-serif;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      border: 1.5px solid var(--red-main);
+      background: rgba(255, 255, 255, 0.75);
+      color: var(--red-main);
+      transition: all 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .top-btn:active { transform: scale(0.95); }
+
+    .top-btn.led-on {
+      background: var(--red-main);
+      color: #ffffff;
+      border-color: var(--red-dark);
+      box-shadow: 0 3px 10px rgba(220, 38, 38, 0.35);
+    }
+
+    .cockpit-grid {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      display: grid;
+      grid-template-columns: 32% 1fr 29%;
+      gap: 7px;
+      min-height: 0;
+    }
+
+    .deck {
+      background: var(--bg-panel);
+      backdrop-filter: blur(1.5px);
+      border: 1px solid var(--border-neutral);
+      border-top: 3px solid var(--red-main);
+      border-radius: 8px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      position: relative;
+      box-shadow: 0 3px 12px rgba(15, 23, 42, 0.07);
+    }
+
+    .deck-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--border-neutral);
+      flex-shrink: 0;
+    }
+
+    .deck-title {
+      font-family: 'Exo 2', sans-serif;
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: var(--red-main);
+      text-transform: uppercase;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.75);
+    }
+
+    .deck-tag {
+      font-family: 'Fira Code', monospace;
+      font-size: 0.62rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .dpad-container {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 6px;
+      min-height: 0;
+      margin-bottom: 7px;
+    }
+
+    .dpad-btn {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.74) 0%, rgba(241, 245, 249, 0.66) 100%);
+      border: 1.5px solid rgba(220, 38, 38, 0.42);
+      border-radius: 8px;
+      color: var(--text-primary);
+      font-family: 'Exo 2', sans-serif;
+      font-size: 0.82rem;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      box-shadow: 0 2px 0 rgba(220, 38, 38, 0.22);
+      transition: transform 0.06s ease, background 0.08s ease;
+      touch-action: none;
+    }
+
+    .dpad-btn .arrow {
+      font-size: 1rem;
+      color: var(--red-main);
+      line-height: 1;
+    }
+
+    .dpad-btn:active, .dpad-btn.active-dir {
+      background: linear-gradient(180deg, var(--red-main) 0%, var(--red-dark) 100%);
+      color: #ffffff;
+      border-color: var(--red-dark);
+      transform: translateY(2px);
+      box-shadow: 0 3px 12px rgba(220, 38, 38, 0.35);
+    }
+
+    .dpad-btn:active .arrow, .dpad-btn.active-dir .arrow {
+      color: #ffffff;
+    }
+
+    .dpad-stop {
+      background: linear-gradient(180deg, rgba(220, 38, 38, 0.92) 0%, rgba(153, 27, 27, 0.95) 100%);
+      border-color: var(--red-dark);
+      color: #ffffff;
+      font-size: 0.78rem;
+    }
+
+    .dpad-stop:active {
+      background: #7f1d1d;
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(220, 38, 38, 0.55);
+    }
+
+    .dpad-spacer {
+      border: 1px dashed rgba(220, 38, 38, 0.28);
+      background: rgba(254, 226, 226, 0.42);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.56rem;
+      font-weight: 700;
+      color: rgba(153, 27, 27, 0.72);
+    }
+
+    .throttle-panel {
+      background: var(--red-tint);
+      border: 1px solid var(--red-border);
+      border-radius: 7px;
+      padding: 6px 9px;
+      flex-shrink: 0;
+    }
+
+    .throttle-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+
+    .throttle-top span:first-child {
+      font-family: 'Exo 2', sans-serif;
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      letter-spacing: 0.6px;
+    }
+
+    .throttle-top span:last-child {
+      font-family: 'Exo 2', sans-serif;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--red-main);
+    }
+
+    input[type="range"].tactical-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 7px;
+      background: rgba(254, 202, 202, 0.8);
+      border-radius: 4px;
+      outline: none;
+      border: 1px solid rgba(220, 38, 38, 0.35);
+    }
+
+    input[type="range"].tactical-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      background: var(--red-main);
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(220, 38, 38, 0.5);
+      cursor: pointer;
+    }
+
+    .center-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-height: 0;
+    }
+
+    .thermal-cards {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .temp-box {
+      background: var(--bg-panel);
+      backdrop-filter: blur(1.5px);
+      border: 1px solid var(--red-border);
+      border-left: 4px solid var(--red-main);
+      border-radius: 8px;
+      padding: 6px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    }
+
+    .temp-box.ambient {
+      border-color: var(--border-neutral);
+      border-left: 4px solid var(--slate-accent);
+    }
+
+    .temp-box.overheat {
+      border-color: var(--red-main);
+      background: rgba(254, 226, 226, 0.82);
+      animation: pulseWarn 0.9s infinite alternate;
+    }
+
+    @keyframes pulseWarn {
+      from { box-shadow: inset 0 0 6px rgba(220, 38, 38, 0.2); }
+      to { box-shadow: inset 0 0 16px rgba(220, 38, 38, 0.55); }
+    }
+
+    .temp-label {
+      font-family: 'Fira Code', monospace;
+      font-size: 0.6rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      letter-spacing: 0.5px;
+    }
+
+    .temp-reading {
+      font-family: 'Exo 2', sans-serif;
+      font-size: 1.42rem;
+      font-weight: 800;
+      color: var(--red-main);
+      line-height: 1.15;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+    }
+
+    .temp-box.ambient .temp-reading {
+      color: var(--slate-accent);
+      font-size: 1.28rem;
+    }
+
+    .chart-deck {
+      flex: 1.1;
+      min-height: 0;
+    }
+
+    .chart-wrap {
+      flex: 1;
+      position: relative;
+      min-height: 0;
+    }
+
+    .console-deck {
+      flex: 0.9;
+      min-height: 0;
+    }
+
+    .clear-btn {
+      background: var(--red-tint);
+      border: 1px solid var(--red-border);
+      border-radius: 4px;
+      color: var(--red-main);
+      font-family: 'Fira Code', monospace;
+      font-size: 0.6rem;
+      font-weight: 700;
+      padding: 1px 7px;
+      cursor: pointer;
+    }
+
+    #serialBox {
+      flex: 1;
+      background: var(--bg-panel-soft);
+      border: 1px solid var(--border-neutral);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.65rem;
+      font-weight: 600;
+      color: #0f172a;
+      overflow-y: auto;
+      line-height: 1.4;
+    }
+
+    #serialBox .log-time {
+      color: var(--red-main);
+      font-weight: 700;
+    }
+
+    .servo-deck-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-height: 0;
+    }
+
+    .actuator-card {
+      flex: 1;
+      background: var(--bg-panel-soft);
+      border: 1px solid var(--border-neutral);
+      border-radius: 7px;
+      padding: 7px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 0;
+    }
+
+    .actuator-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .actuator-name {
+      font-family: 'Exo 2', sans-serif;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      letter-spacing: 0.4px;
+    }
+
+    .actuator-deg {
+      font-family: 'Exo 2', sans-serif;
+      font-size: 0.88rem;
+      font-weight: 800;
+      color: var(--red-main);
+    }
+
+    .angle-bar-bg {
+      width: 100%;
+      height: 6px;
+      background: rgba(254, 202, 202, 0.75);
+      border-radius: 3px;
+      overflow: hidden;
+      margin: 4px 0;
+    }
+
+    .angle-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--red-main), var(--red-bright));
+      width: 14%;
+      transition: width 0.15s ease;
+    }
+
+    .actuator-btns {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr 0.72fr;
+      gap: 5px;
+      min-height: 0;
+    }
+
+    .servo-act-btn {
+      background: rgba(255, 255, 255, 0.74);
+      border: 1.5px solid rgba(220, 38, 38, 0.42);
+      border-radius: 6px;
+      color: var(--text-primary);
+      font-family: 'Exo 2', sans-serif;
+      font-size: 0.72rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      transition: all 0.08s ease;
+    }
+
+    .servo-act-btn:active {
+      background: var(--red-main);
+      color: #ffffff;
+      border-color: var(--red-dark);
+      transform: scale(0.96);
+    }
+
+    .servo-preset-btn {
+      background: var(--red-tint);
+      border-color: rgba(220, 38, 38, 0.45);
+      color: var(--red-main);
+      font-size: 0.65rem;
+    }
+
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(4px);
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+
+    .modal-box {
+      background: #f8fafc;
+      border: 1px solid var(--red-border);
+      border-top: 5px solid var(--red-main);
+      border-radius: 10px;
+      padding: 16px;
+      width: 92%;
+      max-width: 370px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 15px 35px rgba(15, 23, 42, 0.25);
+    }
+
+    .modal-box h3 {
+      font-family: 'Exo 2', sans-serif;
+      font-size: 0.98rem;
+      font-weight: 800;
+      color: var(--red-main);
+    }
+
+    .modal-wifi-banner {
+      background: rgba(254, 226, 226, 0.75);
+      border: 1px solid var(--red-border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-family: 'Fira Code', monospace;
+      font-size: 0.68rem;
+      color: var(--text-primary);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .modal-wifi-banner strong {
+      color: var(--red-main);
+    }
+
+    .modal-box label {
+      font-family: 'Fira Code', monospace;
+      font-size: 0.66rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .modal-box input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1.5px solid var(--red-border);
+      background: #ffffff;
+      color: var(--text-primary);
+      font-family: 'Fira Code', monospace;
+      font-size: 0.8rem;
+      font-weight: 600;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .modal-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn-primary-modal {
+      padding: 9px;
+      border-radius: 6px;
+      border: none;
+      background: var(--red-main);
+      color: #ffffff;
+      font-family: 'Exo 2', sans-serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+
+    .btn-cancel-modal {
+      padding: 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border-neutral);
+      background: #e2e8f0;
+      color: var(--text-secondary);
+      font-family: 'Exo 2', sans-serif;
+      font-weight: 700;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+
+    .btn-danger-modal {
+      padding: 8px;
+      border-radius: 6px;
+      border: 1.5px solid var(--red-main);
+      background: rgba(254, 226, 226, 0.75);
+      color: var(--red-dark);
+      font-family: 'Exo 2', sans-serif;
+      font-weight: 700;
+      font-size: 0.74rem;
+      cursor: pointer;
+    }
+
+    @media (max-height: 440px) {
+      body { padding: 4px; gap: 4px; }
+      .command-bar { height: 42px; padding: 0 8px; gap: 5px; }
+      .garuda-emblem { width: 28px; height: 28px; }
+      .garuda-emblem svg { width: 22px; height: 22px; }
+      .brand-text h1 { font-size: 0.82rem; }
+      .brand-text span { font-size: 0.52rem; }
+      .telemetry-strip { gap: 8px; }
+      .mini-stat label { font-size: 0.48rem; }
+      .mini-stat .val { font-size: 0.72rem; max-width: 115px; }
+      .status-chip, .top-btn { height: 26px; padding: 0 8px; font-size: 0.62rem; }
+      .cockpit-grid, .center-stack, .servo-deck-body { gap: 4px; }
+      .deck { padding: 5px; }
+      .deck-header { margin-bottom: 4px; padding-bottom: 2px; }
+      .deck-title { font-size: 0.62rem; }
+      .dpad-container { gap: 4px; margin-bottom: 4px; }
+      .dpad-btn { font-size: 0.7rem; }
+      .dpad-btn .arrow { font-size: 0.82rem; }
+      .throttle-panel { padding: 4px 7px; }
+      .temp-box { padding: 4px 8px; }
+      .temp-reading { font-size: 1.08rem; }
+      .temp-box.ambient .temp-reading { font-size: 0.98rem; }
+      .actuator-card { padding: 5px; }
+      .actuator-name { font-size: 0.64rem; }
+      .actuator-deg { font-size: 0.76rem; }
+      .servo-act-btn { font-size: 0.64rem; }
+      #serialBox { font-size: 0.58rem; padding: 4px; }
+    }
+  </style>
+</head>
+<body oncontextmenu="return false;">
+
+  <div class="bg-logo-watermark" aria-hidden="true">
+    <svg viewBox="0 0 520 520" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="agRedGrad" x1="260" y1="50" x2="260" y2="470" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#dc2626" />
+          <stop offset="100%" stop-color="#7f1d1d" />
+        </linearGradient>
+        <linearGradient id="agWingGrad" x1="40" y1="160" x2="480" y2="340" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#7f1d1d" />
+          <stop offset="50%" stop-color="#dc2626" />
+          <stop offset="100%" stop-color="#7f1d1d" />
+        </linearGradient>
+      </defs>
+
+      <circle cx="260" cy="260" r="242" stroke="#dc2626" stroke-width="3" stroke-dasharray="14 8" />
+      <circle cx="260" cy="260" r="218" stroke="#991b1b" stroke-width="2" />
+      <circle cx="260" cy="260" r="172" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="4 6" />
+
+      <polygon points="260,10 267,26 253,26" fill="#dc2626" />
+      <polygon points="260,510 267,494 253,494" fill="#dc2626" />
+      <polygon points="10,260 26,253 26,267" fill="#dc2626" />
+      <polygon points="510,260 494,253 494,267" fill="#dc2626" />
+
+      <path d="M185 215 L36 150 L68 192 L175 236 Z" fill="url(#agWingGrad)" />
+      <path d="M175 245 L58 212 L88 248 L175 268 Z" fill="#dc2626" />
+      <path d="M178 276 L92 268 L120 298 L184 298 Z" fill="#991b1b" />
+      <path d="M148 182 L105 162 L85 162" stroke="#f8fafc" stroke-width="2.6" stroke-linecap="round" />
+      <circle cx="82" cy="162" r="4" fill="#f8fafc" />
+      <path d="M150 226 L112 216" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" />
+      <circle cx="108" cy="216" r="3.5" fill="#f8fafc" />
+
+      <path d="M335 215 L484 150 L452 192 L345 236 Z" fill="url(#agWingGrad)" />
+      <path d="M345 245 L462 212 L432 248 L345 268 Z" fill="#dc2626" />
+      <path d="M342 276 L428 268 L400 298 L336 298 Z" fill="#991b1b" />
+      <path d="M372 182 L415 162 L435 162" stroke="#f8fafc" stroke-width="2.6" stroke-linecap="round" />
+      <circle cx="438" cy="162" r="4" fill="#f8fafc" />
+      <path d="M370 226 L408 216" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" />
+      <circle cx="412" cy="216" r="3.5" fill="#f8fafc" />
+
+      <path d="M260 112 L348 148 V256 C348 324 310 374 260 404 C210 374 172 324 172 256 V148 L260 112 Z"
+            fill="#f8fafc" stroke="url(#agRedGrad)" stroke-width="9" />
+      <path d="M260 118 L342 152 V246 H178 V152 L260 118 Z" fill="url(#agRedGrad)" />
+
+      <polygon points="260,72 266,88 283,88 269,98 274,114 260,104 246,114 251,98 237,88 254,88" fill="#dc2626" />
+
+      <path d="M222 186 C234 166 266 162 288 176 L316 192 L294 202 L308 216 L278 216 C272 230 258 240 242 240 L252 218 L224 218 L236 202 L214 198 Z"
+            fill="#f8fafc" />
+      <polygon points="268,184 282,188 272,193" fill="#dc2626" />
+
+      <path d="M260 258 V372" stroke="#dc2626" stroke-width="5.5" stroke-linecap="round" />
+      <path d="M232 268 V338 L246 352" stroke="#dc2626" stroke-width="4.5" stroke-linecap="round" />
+      <path d="M288 268 V338 L274 352" stroke="#dc2626" stroke-width="4.5" stroke-linecap="round" />
+      <circle cx="232" cy="268" r="5.5" fill="#dc2626" />
+      <circle cx="288" cy="268" r="5.5" fill="#dc2626" />
+      <circle cx="260" cy="376" r="6.5" fill="#dc2626" />
+
+      <text x="260" y="438" text-anchor="middle" fill="#7f1d1d" font-family="Exo 2, sans-serif" font-weight="800" font-size="26" letter-spacing="5">AEROGARUDA</text>
+      <text x="260" y="460" text-anchor="middle" fill="#b91c1c" font-family="Fira Code, monospace" font-weight="700" font-size="13.5" letter-spacing="3">GARUDA-OPS // TEAM 06</text>
+    </svg>
+  </div>
+
+  <header class="command-bar">
+    <div class="brand-block">
+      <div class="garuda-emblem" title="AeroGaruda Custom Emblem - Team 06">
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M32 6 L54 15 V33 C54 46 44 54 32 59 C20 54 10 46 10 33 V15 L32 6 Z" fill="#ffffff" stroke="#fecaca" stroke-width="2"/>
+          <path d="M32 8 L52 16 V31 H12 V16 L32 8 Z" fill="#dc2626"/>
+          <path d="M21 21 C25 16 34 15 41 19 L49 24 L42 27 L46 30 L37 30 C35 34 31 36 27 36 L30 30 L22 30 L25 26 L19 25 Z" fill="#ffffff"/>
+          <path d="M32 36 V52 M24 38 V46 L28 49 M40 38 V46 L36 49" stroke="#dc2626" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>AEROGARUDA</h1>
+        <span id="topicBadge">TEAM 06 // aerogaruda_team06</span>
+      </div>
+    </div>
+
+    <div class="telemetry-strip">
+      <div class="mini-stat wifi-stat" id="wifiStatBox">
+        <label>📶 WIFI ESP32</label>
+        <div class="val" id="valWifi" title="Menunggu paket WiFi dari ESP32...">Menunggu...</div>
+      </div>
+      <div class="mini-stat">
+        <label>RTC WIB</label>
+        <div class="val" id="valWaktu">--:--:--</div>
+      </div>
+      <div class="mini-stat sd-stat" id="sdStatBox">
+        <label>MICROSD LOG</label>
+        <div class="val" id="valSD">Menunggu...</div>
+      </div>
+    </div>
+
+    <div class="status-chip" id="brokerStatus">
+      <span class="dot"></span>
+      <span id="brokerText">MQTT OFF</span>
+    </div>
+
+    <div class="status-chip" id="firebaseStatus">
+      <span class="dot"></span>
+      <span id="firebaseText">FB: STANDBY</span>
+    </div>
+
+    <button class="top-btn" id="btnLed" onclick="toggleLED()">💡 LED: OFF</button>
+    <button class="top-btn" onclick="bukaModal()">⚙ CONFIG</button>
+  </header>
+
+  <main class="cockpit-grid">
+
+    <section class="deck">
+      <div class="deck-header">
+        <span class="deck-title">DRIVE CONTROL</span>
+        <span class="deck-tag" id="dirTag">IDLE</span>
+      </div>
+
+      <div class="dpad-container">
+        <div class="dpad-spacer">L298N</div>
+        <button class="dpad-btn" id="btn-MAJU"
+          onpointerdown="mulaiGerak('MAJU', event)" onpointerup="hentiGerak(event)" onpointerleave="hentiGerak(event)" onpointercancel="hentiGerak(event)">
+          <span class="arrow">▲</span>
+          <span>MAJU</span>
+        </button>
+        <div class="dpad-spacer">PWM</div>
+
+        <button class="dpad-btn" id="btn-KIRI"
+          onpointerdown="mulaiGerak('KIRI', event)" onpointerup="hentiGerak(event)" onpointerleave="hentiGerak(event)" onpointercancel="hentiGerak(event)">
+          <span class="arrow">◀</span>
+          <span>KIRI</span>
+        </button>
+        <button class="dpad-btn dpad-stop" onclick="kirimArah('STOP')">
+          <span>■</span>
+          <span>STOP</span>
+        </button>
+        <button class="dpad-btn" id="btn-KANAN"
+          onpointerdown="mulaiGerak('KANAN', event)" onpointerup="hentiGerak(event)" onpointerleave="hentiGerak(event)" onpointercancel="hentiGerak(event)">
+          <span class="arrow">▶</span>
+          <span>KANAN</span>
+        </button>
+
+        <div class="dpad-spacer">4WD</div>
+        <button class="dpad-btn" id="btn-MUNDUR"
+          onpointerdown="mulaiGerak('MUNDUR', event)" onpointerup="hentiGerak(event)" onpointerleave="hentiGerak(event)" onpointercancel="hentiGerak(event)">
+          <span class="arrow">▼</span>
+          <span>MUNDUR</span>
+        </button>
+        <div class="dpad-spacer">SAFE</div>
+      </div>
+
+      <div class="throttle-panel">
+        <div class="throttle-top">
+          <span>THROTTLE PWM</span>
+          <span id="lblSpeed">200 / 78%</span>
+        </div>
+        <input type="range" class="tactical-slider" id="speedSlider" min="100" max="255" value="200" oninput="ubahKecepatan(this.value)" />
+      </div>
+    </section>
+
+    <section class="center-stack">
+      <div class="thermal-cards">
+        <div class="temp-box" id="boxObjek">
+          <div class="temp-label">🎯 SUHU OBJEK IR (MLX90614)</div>
+          <div class="temp-reading" id="valSuhu">--.- °C</div>
+        </div>
+        <div class="temp-box ambient">
+          <div class="temp-label">🌡️ SUHU RUANG</div>
+          <div class="temp-reading" id="valSuhuRuang">--.- °C</div>
+        </div>
+      </div>
+
+      <div class="deck chart-deck">
+        <div class="deck-header">
+          <span class="deck-title">THERMAL TELEMETRY WAVEFORM</span>
+          <span class="deck-tag">MLX90614 LIVE</span>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="tempChart"></canvas>
+        </div>
+      </div>
+
+      <div class="deck console-deck">
+        <div class="deck-header">
+          <span class="deck-title">AVIONICS SERIAL LOG</span>
+          <button class="clear-btn" onclick="bersihkanSerial()">CLEAR</button>
+        </div>
+        <div id="serialBox"></div>
+      </div>
+    </section>
+
+    <section class="deck">
+      <div class="deck-header">
+        <span class="deck-title">MANIPULATOR ARM</span>
+        <span class="deck-tag">2-DOF SERVO</span>
+      </div>
+
+      <div class="servo-deck-body">
+        <div class="actuator-card">
+          <div>
+            <div class="actuator-head">
+              <span class="actuator-name">🦾 SERVO LENGAN (GPIO 17)</span>
+              <span class="actuator-deg" id="lblServo1">25°</span>
+            </div>
+            <div class="angle-bar-bg">
+              <div class="angle-bar-fill" id="barServo1" style="width: 14%;"></div>
+            </div>
+          </div>
+          <div class="actuator-btns">
+            <button class="servo-act-btn" onclick="gerakServo(1, 15)">▲ ANGKAT</button>
+            <button class="servo-act-btn" onclick="gerakServo(1, -15)">▼ TURUN</button>
+            <button class="servo-act-btn servo-preset-btn" onclick="setServoLangsung(1, 25)">RESET</button>
+          </div>
+        </div>
+
+        <div class="actuator-card">
+          <div>
+            <div class="actuator-head">
+              <span class="actuator-name">🦀 SERVO CAPIT (GPIO 16)</span>
+              <span class="actuator-deg" id="lblServo2">20°</span>
+            </div>
+            <div class="angle-bar-bg">
+              <div class="angle-bar-fill" id="barServo2" style="width: 11%;"></div>
+            </div>
+          </div>
+          <div class="actuator-btns">
+            <button class="servo-act-btn" onclick="gerakServo(2, -15)">⤢ BUKA</button>
+            <button class="servo-act-btn" onclick="gerakServo(2, 15)">⤡ TUTUP</button>
+            <button class="servo-act-btn servo-preset-btn" onclick="setServoLangsung(2, 20)">BUKA 20°</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <div class="modal-overlay" id="modalSettings">
+    <div class="modal-box">
+      <h3>⚙ KONFIGURASI TELEMETRI</h3>
+      <div class="modal-wifi-banner">
+        <span>📶 WiFi: <strong id="modalWifiSsid">-</strong></span>
+        <span>IP: <strong id="modalWifiIp">-</strong></span>
+        <span>Sinyal: <strong id="modalWifiRssi">-</strong></span>
+      </div>
+      <div>
+        <label>HOST BROKER MQTT</label>
+        <input type="text" id="inputBroker" value="broker.hivemq.com" />
+      </div>
+      <div>
+        <label>ID ROBOT / TOPIK (TEAM 06)</label>
+        <input type="text" id="inputTopic" value="aerogaruda_team06" />
+      </div>
+      <div class="modal-row">
+        <button class="btn-primary-modal" onclick="simpanPengaturan()">HUBUNGKAN</button>
+        <button class="btn-cancel-modal" onclick="tutupModal()">BATAL</button>
+      </div>
+      <button class="btn-danger-modal" onclick="resetWiFiESP32()">🔄 RESET HOTSPOT WIFIMANAGER ESP32</button>
+    </div>
+  </div>
+
+  <script>
+    let client = null;
+    let brokerHost = "broker.hivemq.com";
+    let namaMobil = "aerogaruda_team06";
+    let sudutLengan = 25;
+    let sudutCapit = 20;
+    let ledMenyala = false;
+    let lastSpeedSent = 0;
+    let intervalGerak = null;
+    let arahAktif = null;
+    let lastAmbientVal = null;
+    let currentWifiSsid = "Menunggu...";
+    let currentWifiIp = "--";
+    let currentWifiRssi = "--";
+    let currentSdStatus = "Menunggu...";
+    let espPacketCount = 0;
+
+    const ctx = document.getElementById('tempChart').getContext('2d');
+    const redGrad = ctx.createLinearGradient(0, 0, 0, 140);
+    redGrad.addColorStop(0, 'rgba(220, 38, 38, 0.24)');
+    redGrad.addColorStop(1, 'rgba(220, 38, 38, 0.0)');
+
+    const tempChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: 'Objek IR (°C)',
+            data: [],
+            borderColor: '#dc2626',
+            backgroundColor: redGrad,
+            borderWidth: 2.3,
+            tension: 0.32,
+            fill: true,
+            pointRadius: 2.5,
+            pointBackgroundColor: '#dc2626'
+          },
+          {
+            label: 'Ruang (°C)',
+            data: [],
+            borderColor: '#334155',
+            borderDash: [4, 3],
+            borderWidth: 1.6,
+            tension: 0.32,
+            fill: false,
+            pointRadius: 1.8,
+            pointBackgroundColor: '#334155'
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: {
+            display: true,
+            position: 'top',
+            align: 'end',
+            labels: {
+              color: '#334155',
+              boxWidth: 10,
+              padding: 6,
+              font: { size: 9, family: 'Fira Code', weight: '600' }
+            }
+          }
+        },
+        scales: {
+          x: {
+            ticks: { color: '#475569', font: { size: 8.5, family: 'Fira Code' }, maxTicksLimit: 6 },
+            grid: { color: 'rgba(15, 23, 42, 0.08)' }
+          },
+          y: {
+            ticks: { color: '#334155', font: { size: 8.5, family: 'Fira Code' } },
+            grid: { color: 'rgba(15, 23, 42, 0.09)' }
+          }
+        }
+      }
+    });
+
+    function tambahLog(teks) {
+      const box = document.getElementById("serialBox");
+      const now = new Date();
+      const jam = now.toTimeString().split(' ')[0];
+      box.innerHTML += `<div><span class="log-time">[${jam}]</span> ${teks}</div>`;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function bersihkanSerial() {
+      document.getElementById("serialBox").innerHTML = "";
+    }
+
+    function updateWifiDisplay() {
+      const el = document.getElementById("valWifi");
+      const box = document.getElementById("wifiStatBox");
+      el.innerText = currentWifiSsid;
+      el.title = `WiFi ESP32: ${currentWifiSsid} | IP: ${currentWifiIp} | Sinyal: ${currentWifiRssi}`;
+      document.getElementById("modalWifiSsid").innerText = currentWifiSsid;
+      document.getElementById("modalWifiIp").innerText = currentWifiIp;
+      document.getElementById("modalWifiRssi").innerText = currentWifiRssi;
+
+      const isConnected = currentWifiSsid && currentWifiSsid !== "Menunggu..." && currentWifiSsid !== "Terputus";
+      box.classList.toggle("connected", isConnected);
+    }
+
+    function updateSdDisplay(statusText) {
+      currentSdStatus = statusText || "Menunggu...";
+      const el = document.getElementById("valSD");
+      const box = document.getElementById("sdStatBox");
+      el.innerText = currentSdStatus;
+      el.title = `Status MicroSD: ${currentSdStatus}`;
+      const isOk = currentSdStatus.toLowerCase().includes(".txt");
+      box.classList.toggle("ok", isOk);
+    }
+
+    function tandaiEspAktif() {
+      espPacketCount++;
+      if (currentWifiSsid === "Menunggu...") {
+        currentWifiSsid = "Online";
+        updateWifiDisplay();
+      }
+    }
+
+    function bukaModal() {
+      document.getElementById("inputBroker").value = brokerHost;
+      document.getElementById("inputTopic").value = namaMobil;
+      updateWifiDisplay();
+      document.getElementById("modalSettings").style.display = "flex";
+    }
+
+    function tutupModal() {
+      document.getElementById("modalSettings").style.display = "none";
+    }
+
+    function simpanPengaturan() {
+      const b = document.getElementById("inputBroker").value.trim();
+      const t = document.getElementById("inputTopic").value.trim();
+      if (!b || !t) return alert("Host Broker dan ID Robot wajib diisi!");
+      brokerHost = b;
+      namaMobil = t;
+      currentWifiSsid = "Menunggu...";
+      currentWifiIp = "--";
+      currentWifiRssi = "--";
+      updateSdDisplay("Menunggu...");
+      espPacketCount = 0;
+      updateWifiDisplay();
+      document.getElementById("topicBadge").innerText = `TEAM 06 // ${namaMobil}`;
+      tutupModal();
+      mulaiKoneksiMQTT();
+    }
+
+    function resetWiFiESP32() {
+      if (!client || !client.connected) {
+        alert("Broker MQTT belum terhubung!");
+        return;
+      }
+      if (confirm("Reset WiFi tersimpan di ESP32 dan buka portal AeroGaruda-Setup?")) {
+        client.publish(`${namaMobil}/wifi`, "RESET");
+        tambahLog("Perintah RESET WiFiManager dikirim ke ESP32...");
+        tutupModal();
+      }
+    }
+
+    function updateServoUI(nomor, sudut) {
+      const persen = Math.round((sudut / 180) * 100);
+      if (nomor === 1) {
+        sudutLengan = sudut;
+        document.getElementById("lblServo1").innerText = `${sudut}°`;
+        document.getElementById("barServo1").style.width = `${persen}%`;
+      } else {
+        sudutCapit = sudut;
+        document.getElementById("lblServo2").innerText = `${sudut}°`;
+        document.getElementById("barServo2").style.width = `${persen}%`;
+      }
+    }
+
+    function mulaiKoneksiMQTT() {
+      if (client) client.end(true);
+      espPacketCount = 0;
+
+      const brokerChip = document.getElementById("brokerStatus");
+      const brokerText = document.getElementById("brokerText");
+      brokerChip.classList.remove("online");
+      brokerText.innerText = "CONNECTING...";
+
+      tambahLog(`Menghubungkan ke ${brokerHost} (${namaMobil})...`);
+
+      const url = `wss://${brokerHost}:8884/mqtt`;
+      const clientId = "GarudaOps_" + namaMobil + "_" + Math.random().toString(16).substr(2, 6);
+
+      client = mqtt.connect(url, { clientId, reconnectPeriod: 3000 });
+
+      client.on("connect", () => {
+        brokerChip.classList.add("online");
+        brokerText.innerText = "MQTT ONLINE";
+        tambahLog(`Tersambung! Subscribed topik: ${namaMobil}/#`);
+
+        client.subscribe(`${namaMobil}/#`);
+        client.publish(`${namaMobil}/ping`, "SYNC");
+
+        setTimeout(() => {
+          if (currentSdStatus === "Menunggu..." && client && client.connected) {
+            client.publish(`${namaMobil}/ping`, "SYNC");
+          }
+        }, 1600);
+
+        setTimeout(() => {
+          if (espPacketCount === 0 && client && client.connected) {
+            tambahLog(`Info: Belum ada paket dari "${namaMobil}". Pastikan ESP32 menyala & terhubung ke internet.`);
+          }
+        }, 4500);
+      });
+
+      client.on("message", (topic, message) => {
+        const val = message.toString();
+
+        if (topic === `${namaMobil}/suhu`) {
+          tandaiEspAktif();
+          document.getElementById("valSuhu").innerText = val === "--" ? "--.- °C" : `${val} °C`;
+          const angkaSuhu = parseFloat(val);
+          const boxObjek = document.getElementById("boxObjek");
+
+          if (!isNaN(angkaSuhu)) {
+            boxObjek.classList.toggle("overheat", angkaSuhu >= 45.0);
+            const labelWaktu = document.getElementById("valWaktu").innerText !== "--:--:--"
+              ? document.getElementById("valWaktu").innerText
+              : new Date().toTimeString().split(' ')[0];
+
+            tempChart.data.labels.push(labelWaktu);
+            tempChart.data.datasets[0].data.push(angkaSuhu);
+            tempChart.data.datasets[1].data.push(lastAmbientVal);
+
+            if (tempChart.data.labels.length > 16) {
+              tempChart.data.labels.shift();
+              tempChart.data.datasets[0].data.shift();
+              tempChart.data.datasets[1].data.shift();
+            }
+            tempChart.update('none');
+          }
+        }
+        else if (topic === `${namaMobil}/suhu_ruang`) {
+          tandaiEspAktif();
+          document.getElementById("valSuhuRuang").innerText = val === "--" ? "--.- °C" : `${val} °C`;
+          const amb = parseFloat(val);
+          lastAmbientVal = isNaN(amb) ? null : amb;
+        }
+        else if (topic === `${namaMobil}/waktu`) {
+          tandaiEspAktif();
+          document.getElementById("valWaktu").innerText = val;
+        }
+        else if (topic === `${namaMobil}/sd`) {
+          tandaiEspAktif();
+          updateSdDisplay(val);
+        }
+        else if (topic === `${namaMobil}/wifi_ssid`) {
+          espPacketCount++;
+          currentWifiSsid = val || "WiFi-Aktif";
+          updateWifiDisplay();
+        }
+        else if (topic === `${namaMobil}/ip`) {
+          espPacketCount++;
+          currentWifiIp = val || "--";
+          updateWifiDisplay();
+        }
+        else if (topic === `${namaMobil}/rssi`) {
+          espPacketCount++;
+          currentWifiRssi = val || "--";
+          updateWifiDisplay();
+        }
+        else if (topic === `${namaMobil}/firebase`) {
+          tandaiEspAktif();
+          const fbChip = document.getElementById("firebaseStatus");
+          const fbText = document.getElementById("firebaseText");
+          fbText.innerText = `FB: ${val.toUpperCase()}`;
+          fbChip.classList.toggle("online", val.toLowerCase().includes("ok"));
+        }
+        else if (topic === `${namaMobil}/lengan`) {
+          tandaiEspAktif();
+          const s = parseInt(val);
+          if (!isNaN(s)) updateServoUI(1, s);
+        }
+        else if (topic === `${namaMobil}/capit`) {
+          tandaiEspAktif();
+          const s = parseInt(val);
+          if (!isNaN(s)) updateServoUI(2, s);
+        }
+        else if (topic === `${namaMobil}/serial`) {
+          tandaiEspAktif();
+          const matchWifi = val.match(/WiFi:\s*([^|]+)\|/i);
+          if (matchWifi) {
+            currentWifiSsid = matchWifi[1].trim();
+            updateWifiDisplay();
+          }
+          const matchLog = val.match(/Log:\s*([^\s|]+)/i);
+          if (matchLog && currentSdStatus === "Menunggu...") {
+            updateSdDisplay(matchLog[1].trim());
+          }
+          tambahLog(val);
+        }
+      });
+
+      client.on("close", () => {
+        brokerChip.classList.remove("online");
+        brokerText.innerText = "MQTT OFF";
+      });
+
+      client.on("error", (err) => {
+        tambahLog(`Error MQTT: ${err.message}`);
+      });
+    }
+
+    function ubahKecepatan(nilai) {
+      const persen = Math.round((nilai / 255) * 100);
+      document.getElementById("lblSpeed").innerText = `${nilai} / ${persen}%`;
+
+      const sekarang = Date.now();
+      if (sekarang - lastSpeedSent > 60) {
+        lastSpeedSent = sekarang;
+        if (client && client.connected) {
+          client.publish(`${namaMobil}/kecepatan`, nilai.toString());
+        }
+      }
+    }
+
+    function highlightDpad(arah) {
+      ["MAJU", "MUNDUR", "KIRI", "KANAN"].forEach(d => {
+        const el = document.getElementById(`btn-${d}`);
+        if (el) el.classList.toggle("active-dir", d === arah);
+      });
+      document.getElementById("dirTag").innerText = arah || "IDLE";
+    }
+
+    function kirimArah(perintah) {
+      highlightDpad(perintah === "STOP" ? null : perintah);
+      if (!client || !client.connected) return;
+      client.publish(`${namaMobil}/arah`, perintah);
+    }
+
+    function mulaiGerak(arah, e) {
+      if (e) {
+        e.preventDefault();
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      if (arahAktif === arah) return;
+      clearInterval(intervalGerak);
+      arahAktif = arah;
+      kirimArah(arah);
+      intervalGerak = setInterval(() => kirimArah(arah), 350);
+    }
+
+    function hentiGerak(e) {
+      if (e) e.preventDefault();
+      if (arahAktif === null) return;
+      clearInterval(intervalGerak);
+      intervalGerak = null;
+      arahAktif = null;
+      kirimArah("STOP");
+    }
+
+    function gerakServo(nomor, delta) {
+      if (nomor === 1) {
+        const next = Math.max(0, Math.min(180, sudutLengan + delta));
+        updateServoUI(1, next);
+        if (client && client.connected) client.publish(`${namaMobil}/lengan`, next.toString());
+      } else {
+        const next = Math.max(0, Math.min(180, sudutCapit + delta));
+        updateServoUI(2, next);
+        if (client && client.connected) client.publish(`${namaMobil}/capit`, next.toString());
+      }
+    }
+
+    function setServoLangsung(nomor, sudut) {
+      updateServoUI(nomor, sudut);
+      if (!client || !client.connected) return;
+      if (nomor === 1) client.publish(`${namaMobil}/lengan`, sudut.toString());
+      else client.publish(`${namaMobil}/capit`, sudut.toString());
+    }
+
+    function toggleLED() {
+      ledMenyala = !ledMenyala;
+      const btn = document.getElementById("btnLed");
+      btn.innerText = ledMenyala ? "💡 LED: ON" : "💡 LED: OFF";
+      btn.classList.toggle("led-on", ledMenyala);
+      if (client && client.connected) {
+        client.publish(`${namaMobil}/led`, ledMenyala ? "ON" : "OFF");
+      }
+    }
+
+    window.addEventListener("blur", () => hentiGerak());
+    document.addEventListener("visibilitychange", () => { if (document.hidden) hentiGerak(); });
+
+    window.onload = () => {
+      mulaiKoneksiMQTT();
+    };
+  </script>
+</body>
+</html>
